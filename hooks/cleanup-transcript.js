@@ -7,13 +7,15 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { homedir } from "node:os";
 
 const WIN_PY = "C:\\Python314\\python.exe";
 const WSL_PY = "/mnt/c/Python314/python.exe";
-const SCRIPT = "C:\\Users\\logan\\.soul\\hooks\\cleanup-transcript.py";
+const SCRIPT = join(homedir(), ".soul", "hooks", "cleanup-transcript.py");
 
 const py = process.platform === "win32"
-  ? WIN_PY
+  ? (existsSync(WIN_PY) ? WIN_PY : "python")
   : existsSync(WSL_PY)
     ? WSL_PY
     : "python3";
