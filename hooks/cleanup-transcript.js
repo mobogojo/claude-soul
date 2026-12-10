@@ -12,26 +12,22 @@ import { homedir } from "node:os";
 
 const SCRIPT = join(homedir(), ".soul", "hooks", "cleanup-transcript.py");
 
-// Resolve Python: env var > common install paths > PATH fallback
+// Resolve Python: env var > python3 in PATH > versioned Windows installs > python in PATH
 function findPython() {
   if (process.env.CLAUDE_SOUL_PYTHON) return process.env.CLAUDE_SOUL_PYTHON;
-  if (process.platform === "win32") {
-    const candidates = [
-      "C:\\Python314\\python.exe",
-      "C:\\Python313\\python.exe",
-      "C:\\Python312\\python.exe",
-      "C:\\Python311\\python.exe",
-      "C:\\Python310\\python.exe",
-    ];
-    return candidates.find(existsSync) ?? "python";
+  if (process.platform !== "win32") {
+    // WSL / Linux / macOS: use native python3 — never call Windows .exe via /mnt/c
+    return "python3";
   }
-  // WSL / Linux / macOS: try the Windows Python via /mnt/c first, then PATH
-  const wslCandidates = [
-    "/mnt/c/Python314/python.exe",
-    "/mnt/c/Python313/python.exe",
-    "/mnt/c/Python312/python.exe",
+  // Windows: try common versioned install paths, then fall back to PATH
+  const candidates = [
+    "C:\\Python314\\python.exe",
+    "C:\\Python313\\python.exe",
+    "C:\\Python312\\python.exe",
+    "C:\\Python311\\python.exe",
+    "C:\\Python310\\python.exe",
   ];
-  return wslCandidates.find(existsSync) ?? "python3";
+  return candidates.find(existsSync) ?? "python3";
 }
 
 const py = findPython();
