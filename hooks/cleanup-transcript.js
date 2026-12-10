@@ -10,15 +10,31 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 
-const WIN_PY = "C:\\Python314\\python.exe";
-const WSL_PY = "/mnt/c/Python314/python.exe";
 const SCRIPT = join(homedir(), ".soul", "hooks", "cleanup-transcript.py");
 
-const py = process.platform === "win32"
-  ? (existsSync(WIN_PY) ? WIN_PY : "python")
-  : existsSync(WSL_PY)
-    ? WSL_PY
-    : "python3";
+// Resolve Python: env var > common install paths > PATH fallback
+function findPython() {
+  if (process.env.CLAUDE_SOUL_PYTHON) return process.env.CLAUDE_SOUL_PYTHON;
+  if (process.platform === "win32") {
+    const candidates = [
+      "C:\\Python314\\python.exe",
+      "C:\\Python313\\python.exe",
+      "C:\\Python312\\python.exe",
+      "C:\\Python311\\python.exe",
+      "C:\\Python310\\python.exe",
+    ];
+    return candidates.find(existsSync) ?? "python";
+  }
+  // WSL / Linux / macOS: try the Windows Python via /mnt/c first, then PATH
+  const wslCandidates = [
+    "/mnt/c/Python314/python.exe",
+    "/mnt/c/Python313/python.exe",
+    "/mnt/c/Python312/python.exe",
+  ];
+  return wslCandidates.find(existsSync) ?? "python3";
+}
+
+const py = findPython();
 
 const result = spawnSync(py, [SCRIPT, ...process.argv.slice(2)], {
   stdio: "inherit",
