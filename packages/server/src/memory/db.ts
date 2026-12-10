@@ -9,11 +9,19 @@ try {
   Database = null;
 }
 
-const DB_DIR = path.join(os.homedir(), ".soul", "data");
-const DB_PATH = path.join(DB_DIR, "memory.db");
+const DEFAULT_DB_PATH = path.join(os.homedir(), ".soul", "data", "memory.db");
 
 let _db: any = null;
 let _unavailable = false;
+// Resolved lazily so tests can set CLAUDE_SOUL_DB=:memory: before the first getDb() call.
+let _dbPath: string | null = null;
+
+function resolveDbPath(): string {
+  if (_dbPath === null) {
+    _dbPath = process.env.CLAUDE_SOUL_DB ?? DEFAULT_DB_PATH;
+  }
+  return _dbPath;
+}
 
 export function isDbAvailable(): boolean {
   return Database !== null;
@@ -31,8 +39,9 @@ export function getDb(): any {
   }
 
   try {
-    fs.mkdirSync(DB_DIR, { recursive: true });
-    _db = new Database(DB_PATH);
+    const dbPath = resolveDbPath();
+    if (dbPath !== ":memory:") fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    _db = new Database(dbPath);
 
     _db.pragma("journal_mode = WAL");
 
@@ -73,6 +82,7 @@ export function getDb(): any {
       CREATE INDEX IF NOT EXISTS idx_memories_archived ON memories(archived);
       CREATE INDEX IF NOT EXISTS idx_journal_created ON journal_entries(created_at);
       CREATE INDEX IF NOT EXISTS idx_journal_project ON journal_entries(project);
+      CREATE INDEX IF NOT EXISTS idx_journal_session ON journal_entries(session_id);
     `);
 
     return _db;
@@ -93,4 +103,11 @@ export function closeDb(): void {
     _db.close();
     _db = null;
   }
+}
+
+/** Reset the singleton — used by tests to get a fresh DB between cases. */
+export function resetDb(): void {
+  closeDb();
+  _unavailable = false;
+  _dbPath = null; // re-read CLAUDE_SOUL_DB on next getDb() call
 }

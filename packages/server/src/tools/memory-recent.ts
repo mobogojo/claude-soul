@@ -34,7 +34,7 @@ export async function handleMemoryRecent(
   const lines = memories.map((m) => {
     const date = new Date(m.created_at).toISOString().slice(0, 16).replace("T", " ");
     const projectTag = m.project ? ` [${m.project}]` : "";
-    return `- **${date}** (${m.category})${projectTag}: ${m.content.slice(0, 150)}`;
+    return `- \`${m.id}\` **${date}** (${m.category})${projectTag}: ${m.content.slice(0, 150)}`;
   });
 
   return `${memories.length} recent memory(s):\n\n${lines.join("\n")}`;

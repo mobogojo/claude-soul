@@ -29,7 +29,18 @@ fi
 
 # Extract conversation: sample from beginning, middle, and end for coverage
 TAIL=$(python3 -c "
-import sys, json
+import sys, json, re
+
+# Patterns that mark infrastructure/wrapper text, not real conversation
+SKIP_PATTERNS = [
+    r'<local-command-caveat',
+    r'<system-reminder',
+    r'<task-notification',
+    r'<function_calls>',
+    r'^\s*\[Artifact',
+    r'^\s*Tool loaded\.',
+]
+skip_re = re.compile('|'.join(SKIP_PATTERNS), re.IGNORECASE)
 
 lines = []
 with open('$TRANSCRIPT', 'r') as f:
@@ -50,7 +61,8 @@ with open('$TRANSCRIPT', 'r') as f:
                     )
                 if content and len(content) > 10:
                     clean = ' '.join(content.split())[:200]
-                    lines.append(f'  {role}: {clean}')
+                    if not skip_re.search(clean):
+                        lines.append(f'  {role}: {clean}')
         except:
             pass
 
@@ -95,6 +107,23 @@ if git -C "$CWD" rev-parse --git-dir >/dev/null 2>&1; then
     [ -n "$GIT_LOG" ] && GIT_SECTION+="    commits: $(echo "$GIT_LOG" | head -3 | sed 's/^/    /')"$'\n'
     [ -n "$GIT_DIFF" ] && GIT_SECTION+="    changed:"$'\n'"$(echo "$GIT_DIFF" | sed 's/^/    /')"$'\n'
   fi
+fi
+
+# Remove any earlier entry for this session (re-runs of the same session accumulate otherwise)
+if grep -qF "[$SESSION]" "$JOURNAL" 2>/dev/null; then
+  export _SOUL_SESSION="$SESSION"
+  python3 -c "
+import re, os, sys
+session = os.environ['_SOUL_SESSION']
+path = sys.argv[1]
+with open(path, 'r') as f:
+    content = f.read()
+# Remove the ## HH:MM section whose header contains [session]
+pattern = r'\n## \d{2}:\d{2}[^\n]*\[' + re.escape(session) + r'\][^\n]*(?:\n(?!## ).*)*'
+content = re.sub(pattern, '', content)
+with open(path, 'w') as f:
+    f.write(content)
+" "$JOURNAL" 2>/dev/null
 fi
 
 # Append entry

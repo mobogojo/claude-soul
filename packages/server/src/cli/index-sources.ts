@@ -119,16 +119,34 @@ async function indexJournals(): Promise<number> {
     for (const entry of entries) {
       const entryContent = `## ${entry}`.trim();
 
-      const existing = db
-        .prepare(`SELECT id FROM journal_entries WHERE content LIKE ? LIMIT 1`)
-        .get(`${entryContent.slice(0, 80)}%`) as { id: string } | undefined;
-      if (existing) continue;
+      // Parse header: ## HH:MM — project [session8]
+      const headerMatch = entry.match(/^(\d{2}):(\d{2})\s*[—-]\s*(\S+?)(?:\s+\[([^\]]+)\])?/);
+      const project = headerMatch?.[3] ?? null;
+      const sessionId = headerMatch?.[4] ?? null;
 
-      const headerMatch = entry.match(/^\d{2}:\d{2}\s*—\s*(\S+)/);
-      const project = headerMatch?.[1] ?? null;
+      // Dedup: prefer session_id key; fall back to exact content match
+      if (sessionId) {
+        const existing = db
+          .prepare(`SELECT id FROM journal_entries WHERE session_id = ? LIMIT 1`)
+          .get(sessionId) as { id: string } | undefined;
+        if (existing) continue;
+      } else {
+        const existing = db
+          .prepare(`SELECT id FROM journal_entries WHERE content = ? LIMIT 1`)
+          .get(entryContent) as { id: string } | undefined;
+        if (existing) continue;
+      }
 
+      // Reconstruct timestamp with time-of-day from the ## HH:MM header
       const dateMatch = file.match(/(\d{4}-\d{2}-\d{2})/);
-      const created = dateMatch ? new Date(dateMatch[1]).getTime() : Date.now();
+      let created: number;
+      if (dateMatch && headerMatch) {
+        created = new Date(`${dateMatch[1]}T${headerMatch[1]}:${headerMatch[2]}:00`).getTime();
+      } else if (dateMatch) {
+        created = new Date(dateMatch[1]).getTime();
+      } else {
+        created = Date.now();
+      }
 
       console.log(`  Indexing journal entry: ${file} (${entryContent.slice(0, 40)}...)`);
       const embedding = await embed(entryContent.slice(0, 2000));
@@ -136,7 +154,7 @@ async function indexJournals(): Promise<number> {
       db.prepare(
         `INSERT INTO journal_entries (id, session_id, project, content, created_at, embedding)
          VALUES (?, ?, ?, ?, ?, ?)`,
-      ).run(generateId("jrn"), null, project, entryContent, created, embedding ? embeddingToBuffer(embedding) : null);
+      ).run(generateId("jrn"), sessionId, project, entryContent, created, embedding ? embeddingToBuffer(embedding) : null);
       count++;
     }
   }
@@ -154,6 +172,8 @@ async function indexLessons(): Promise<number> {
     lesson: string;
     context: string;
     confidence: number;
+    category?: string;
+    project?: string;
   }>;
 
   let count = 0;
@@ -176,8 +196,8 @@ async function indexLessons(): Promise<number> {
     ).run(
       generateId("les"),
       content,
-      "lesson",
-      null,
+      lesson.category ?? "lesson",
+      lesson.project ?? null,
       `lesson:${lesson.id}`,
       now,
       now,

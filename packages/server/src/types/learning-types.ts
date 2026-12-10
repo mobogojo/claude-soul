@@ -190,6 +190,8 @@ export type Lesson = {
   evidence: string[];
   createdAt: number;
   lastConfirmed?: number;
+  category?: string;
+  project?: string;
 };
 
 export type InternalState = {

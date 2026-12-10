@@ -22,7 +22,7 @@ export async function handleMemoryJournal(
       const date = new Date(r.created_at).toISOString().slice(0, 10);
       const score = (r.score * 100).toFixed(0);
       const project = r.project ? ` [${r.project}]` : "";
-      return `**${score}% match**${project} — ${date}\n${r.content}`;
+      return `**${score}% match** \`${r.id}\`${project} — ${date}\n${r.content}`;
     });
 
     return `Found ${journalResults.length} journal entry(s):\n\n${lines.join("\n\n")}`;
@@ -48,7 +48,7 @@ export async function handleMemoryJournal(
   const lines = entries.map((e) => {
     const date = new Date(e.created_at).toISOString().slice(0, 16).replace("T", " ");
     const project = e.project ? ` [${e.project}]` : "";
-    return `**${date}**${project}\n${e.content.slice(0, 200)}`;
+    return `\`${e.id}\` **${date}**${project}\n${e.content.slice(0, 200)}`;
   });
 
   return `${entries.length} journal entry(s) from the last ${days ?? 7} day(s):\n\n${lines.join("\n\n")}`;

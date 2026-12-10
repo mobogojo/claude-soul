@@ -38,7 +38,7 @@ async function indexNewJournals(): Promise<number> {
   const db = getDb();
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".md"));
 
-  type PendingEntry = { entryContent: string; project: string | null; created: number };
+  type PendingEntry = { entryContent: string; project: string | null; sessionId: string | null; created: number };
   const pending: PendingEntry[] = [];
 
   for (const file of files) {
@@ -51,18 +51,36 @@ async function indexNewJournals(): Promise<number> {
     for (const entry of entries) {
       const entryContent = `## ${entry}`.trim();
 
-      const existing = db
-        .prepare(`SELECT id FROM journal_entries WHERE content LIKE ? LIMIT 1`)
-        .get(`${entryContent.slice(0, 80)}%`) as { id: string } | undefined;
-      if (existing) continue;
+      // Parse header: ## HH:MM — project [session8]
+      const headerMatch = entry.match(/^(\d{2}):(\d{2})\s*[—-]\s*(\S+?)(?:\s+\[([^\]]+)\])?/);
+      const project = headerMatch?.[3] ?? null;
+      const sessionId = headerMatch?.[4] ?? null;
 
-      const headerMatch = entry.match(/^\d{2}:\d{2}\s*—\s*(\S+)/);
-      const project = headerMatch?.[1] ?? null;
+      // Dedup: prefer session_id key; fall back to exact content match
+      if (sessionId) {
+        const existing = db
+          .prepare(`SELECT id FROM journal_entries WHERE session_id = ? LIMIT 1`)
+          .get(sessionId) as { id: string } | undefined;
+        if (existing) continue;
+      } else {
+        const existing = db
+          .prepare(`SELECT id FROM journal_entries WHERE content = ? LIMIT 1`)
+          .get(entryContent) as { id: string } | undefined;
+        if (existing) continue;
+      }
 
+      // Reconstruct timestamp with time-of-day from the ## HH:MM header
       const dateMatch = file.match(/(\d{4}-\d{2}-\d{2})/);
-      const created = dateMatch ? new Date(dateMatch[1]).getTime() : Date.now();
+      let created: number;
+      if (dateMatch && headerMatch) {
+        created = new Date(`${dateMatch[1]}T${headerMatch[1]}:${headerMatch[2]}:00`).getTime();
+      } else if (dateMatch) {
+        created = new Date(dateMatch[1]).getTime();
+      } else {
+        created = Date.now();
+      }
 
-      pending.push({ entryContent, project, created });
+      pending.push({ entryContent, project, sessionId, created });
     }
   }
 
@@ -74,13 +92,13 @@ async function indexNewJournals(): Promise<number> {
   );
 
   for (let i = 0; i < pending.length; i++) {
-    const { entryContent, project, created } = pending[i];
+    const { entryContent, project, sessionId, created } = pending[i];
     db.prepare(
       `INSERT INTO journal_entries (id, session_id, project, content, created_at, embedding)
        VALUES (?, ?, ?, ?, ?, ?)`,
     ).run(
       generateId("jrn"),
-      null,
+      sessionId,
       project,
       entryContent,
       created,
@@ -101,9 +119,11 @@ async function indexNewLessons(): Promise<number> {
     lesson: string;
     context: string;
     confidence: number;
+    category?: string;
+    project?: string;
   }>;
 
-  type PendingLesson = { id: string; content: string };
+  type PendingLesson = { id: string; content: string; category: string; project: string | null };
   const pending: PendingLesson[] = [];
 
   for (const lesson of data) {
@@ -114,7 +134,12 @@ async function indexNewLessons(): Promise<number> {
       .get(`lesson:${lesson.id}`) as { id: string } | undefined;
     if (existing) continue;
 
-    pending.push({ id: lesson.id, content });
+    pending.push({
+      id: lesson.id,
+      content,
+      category: lesson.category ?? "lesson",
+      project: lesson.project ?? null,
+    });
   }
 
   if (pending.length === 0) return 0;
@@ -124,15 +149,15 @@ async function indexNewLessons(): Promise<number> {
 
   const now = Date.now();
   for (let i = 0; i < pending.length; i++) {
-    const { id, content } = pending[i];
+    const { id, content, category, project } = pending[i];
     db.prepare(
       `INSERT INTO memories (id, content, category, project, source_file, created_at, updated_at, accessed_at, embedding)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       generateId("les"),
       content,
-      "lesson",
-      null,
+      category,
+      project,
       `lesson:${id}`,
       now,
       now,

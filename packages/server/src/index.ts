@@ -17,6 +17,7 @@ import { handleMemorySave } from "./tools/memory-save.js";
 import { handleMemoryJournal } from "./tools/memory-journal.js";
 import { handleMemoryRecent } from "./tools/memory-recent.js";
 import { handleMemoryStats } from "./tools/memory-stats.js";
+import { handleMemoryDelete, handleMemoryArchive } from "./tools/memory-delete.js";
 import { handleRecall } from "./tools/recall.js";
 import { closeDb } from "./memory/db.js";
 
@@ -321,6 +322,38 @@ server.tool(
         content: [{ type: "text", text: `Error getting stats: ${err}` }],
         isError: true,
       };
+    }
+  },
+);
+
+server.tool(
+  "memory_delete",
+  "Permanently delete a memory or journal entry by ID. IDs are shown by memory_recent, memory_search, and memory_journal.",
+  {
+    id: z.string().describe("The memory or journal entry ID (e.g. mem-1234-abcd or jrn-1234-abcd)"),
+  },
+  async ({ id }) => {
+    try {
+      const result = await handleMemoryDelete(id);
+      return { content: [{ type: "text", text: result }] };
+    } catch (err) {
+      return { content: [{ type: "text", text: `Error deleting memory: ${err}` }], isError: true };
+    }
+  },
+);
+
+server.tool(
+  "memory_archive",
+  "Soft-delete a memory by ID — hides it from search and recent results without permanent deletion. Journal entries cannot be archived; use memory_delete for those.",
+  {
+    id: z.string().describe("The memory ID to archive (e.g. mem-1234-abcd)"),
+  },
+  async ({ id }) => {
+    try {
+      const result = await handleMemoryArchive(id);
+      return { content: [{ type: "text", text: result }] };
+    } catch (err) {
+      return { content: [{ type: "text", text: `Error archiving memory: ${err}` }], isError: true };
     }
   },
 );

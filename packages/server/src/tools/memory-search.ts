@@ -26,5 +26,5 @@ function formatResult(r: SearchResult, rank: number): string {
   const project = r.project ? ` [${r.project}]` : "";
   const source = r.source === "journal" ? " (journal)" : ` (${r.category})`;
 
-  return `**${rank}. ${score}% match**${project}${source} — ${date}\n${r.content}`;
+  return `**${rank}. ${score}% match** \`${r.id}\`${project}${source} — ${date}\n${r.content}`;
 }
